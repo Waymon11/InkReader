@@ -14,6 +14,30 @@
 - **离线阅读**：整书正文可缓存到服务端；前端作为 PWA 安装后可离线访问已缓存内容。
 - **可选鉴权**：可开启 token 鉴权后再暴露到公网。
 
+## 界面预览
+
+桌面端：书架、阅读页、多源搜索与书源管理。
+
+<table>
+  <tr>
+    <td align="center"><b>书架</b><br><img src="docs/screenshots/shelf-desktop.png" width="100%" alt="书架"></td>
+    <td align="center"><b>阅读页</b><br><img src="docs/screenshots/reader-desktop.png" width="100%" alt="阅读页"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>多源搜索</b><br><img src="docs/screenshots/search-desktop.png" width="100%" alt="多源搜索"></td>
+    <td align="center"><b>书源管理</b><br><img src="docs/screenshots/sources-desktop.png" width="100%" alt="书源管理"></td>
+  </tr>
+</table>
+
+手机端：书架与阅读页。
+
+<table>
+  <tr>
+    <td align="center"><b>书架</b><br><img src="docs/screenshots/shelf-mobile.png" width="45%" alt="手机书架"></td>
+    <td align="center"><b>阅读页</b><br><img src="docs/screenshots/reader-mobile.png" width="45%" alt="手机阅读页"></td>
+  </tr>
+</table>
+
 ## 项目定位与边界
 
 墨阅专注于**阅读**这一件事：把书源或本地文件里的文字整理成舒适、可离线、可编辑的阅读体验，围绕它做搜索、追更、正文编辑和进度管理。
