@@ -670,11 +670,16 @@ async function viewSearch() {
     <div id="search-status" class="status-line"></div>
     <div id="search-results" class="result-list"></div>`, 'search');
   const q = document.getElementById('q');
+  // 搜书封面补全：不少书源的搜索页不带封面（或给的不是图片地址），详情页才有——
+  // 加入书架后能看到封面，就是因为加书会抓详情页。这里只对滚到视野附近的条目按需补，
+  // 低并发、带缓存；重新搜索时断开旧观察器，离开页面后残留任务直接丢弃。
+  let coverIO = null;
   const doSearch = () => {
     const keyword = q.value.trim();
     if (!keyword) return;
     const status = document.getElementById('search-status');
     const results = document.getElementById('search-results');
+    if (coverIO) { coverIO.disconnect(); coverIO = null; }
     results.innerHTML = ''; status.textContent = '正在连接书源…';
     const all = document.getElementById('q-all')?.checked ? '&all=1' : '';
     const by = document.getElementById('q-by')?.value === 'author' ? 'author' : 'name';
@@ -697,6 +702,57 @@ async function viewSearch() {
     const keep = (b) => strictFlag ? rank(b) === 0 : (by === 'author' ? rank(b) <= 2 : true);
     const strictFlag = document.getElementById('q-strict')?.checked === true;
     let flushTimer = null;
+    // 封面补全队列：同一时间最多 2 个查询，避免拖慢书源搜索
+    const coverQueue = [];
+    const coverWaiting = new Map();
+    let coverBusy = 0;
+    const io = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue;
+        io.unobserve(en.target);
+        const job = coverWaiting.get(en.target);
+        if (job) { coverWaiting.delete(en.target); coverQueue.push(job); }
+      }
+      runCoverQueue();
+    }, { rootMargin: '260px 0px' }) : null;
+    coverIO = io;
+    const enqueueCover = (el, book, src) => {
+      if (!el.isConnected || coverWaiting.has(el)) return;
+      const job = { el, book, src };
+      if (!io) { coverQueue.push(job); runCoverQueue(); return; }
+      coverWaiting.set(el, job);
+      io.observe(el);
+    };
+    async function runCoverQueue() {
+      while (coverBusy < 2 && coverQueue.length) {
+        const job = coverQueue.shift();
+        if (!job.el.isConnected) continue;
+        const box = job.el.querySelector('.result-cover');
+        if (!box || box.classList.contains('has-cover')) continue;
+        coverBusy++;
+        lookupCover(job).finally(() => { coverBusy--; runCoverQueue(); });
+      }
+    }
+    async function lookupCover({ el, book, src }) {
+      try {
+        const d = await api('/api/search-cover', { method: 'POST', body: JSON.stringify({
+          name: book.name, author: book.author, bookUrl: book.bookUrl, sourceId: book.sourceId || src.id,
+        }) });
+        const url = d && d.coverUrl;
+        if (!url || !el.isConnected) return;
+        const box = el.querySelector('.result-cover');
+        if (!box || box.classList.contains('has-cover')) return;
+        // 回写到结果对象：点封面看大图、加入书架都会带上这份封面
+        book.coverUrl = url;
+        book.coverSourceId = book.sourceId || src.id;
+        const img = document.createElement('img');
+        img.src = remoteCover(url, book.coverSourceId); img.alt = ''; img.loading = 'lazy';
+        img.onerror = () => { img.remove(); box.classList.remove('has-cover'); box.title = '暂无封面'; };
+        box.classList.add('has-cover');
+        box.title = '查看封面大图';
+        box.insertBefore(img, box.firstChild);
+      } catch {}
+    }
     const appendResult = (b, src) => {
       // 同一本书的多个源：作者相同或一方为空即视为同一本，把缺失字段补进已显示条目，不再另起一行
       for (const rec of shown.get(norm(b.name)) || []) {
@@ -710,7 +766,11 @@ async function viewSearch() {
             box.title = '查看封面大图';
             const img = document.createElement('img');
             img.src = cover; img.alt = ''; img.loading = 'lazy';
-            img.onerror = () => { img.style.display = 'none'; };
+            img.onerror = () => {
+              img.style.display = 'none';
+              box.classList.remove('has-cover'); box.title = '暂无封面';
+              enqueueCover(rec.el, rec.book, rec.src);
+            };
             box.insertBefore(img, box.firstChild);
           }
           rec.el.querySelector('.result-author').innerHTML =
@@ -742,7 +802,7 @@ async function viewSearch() {
       shown.get(nameKey).push({ book: b, src, el });
       const already = onShelf(b);
       el.innerHTML = `<div class="result-cover ${cover ? 'has-cover' : ''}" title="${cover ? '查看封面大图' : '暂无封面'}">
-          ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
+          ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : ''}
           <span class="cover-letter">${esc((b.name || '书').slice(0, 1))}</span>
         </div>
         <div class="result-info">
@@ -779,6 +839,15 @@ async function viewSearch() {
         const firstFuzzy = results.querySelector('.result-item:not([data-exact="1"])');
         if (firstFuzzy) results.insertBefore(el, firstFuzzy); else results.appendChild(el);
       } else results.appendChild(el);
+      // 没封面、或封面图加载失败，都进补全队列（按需查询，等条目快滚到视野再发起）
+      const coverBox = el.querySelector('.result-cover');
+      const coverImg = coverBox.querySelector('img');
+      if (coverImg) coverImg.onerror = () => {
+        coverImg.style.display = 'none';
+        coverBox.classList.remove('has-cover'); coverBox.title = '暂无封面';
+        enqueueCover(el, b, src);
+      };
+      else enqueueCover(el, b, src);
       const stat = el.querySelector('[data-stat]');
       const latency = src.latency || src.last_ms;
       const base = latency ? `<span class="latency ${latency > 5000 ? 'slow' : ''}">${latency}ms</span>` : '';

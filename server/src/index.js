@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import iconv from 'iconv-lite';
 import db, { getEffectiveContent } from './db.js';
 import { config } from './config.js';
-import { searchInSource, fetchBookDetail, fetchChapterContent, fetchChapters, testSource, cleanMetaText,
+import { searchInSource, fetchBookDetail, fetchBookCover, fetchChapterContent, fetchChapters, testSource, cleanMetaText,
   isValidIntro, isGarbageIntro, fetchCover, inferBookStatus, normalizeBookStatus } from './crawler.js';
 import { restoreBook } from './legacy-restore.js';
 import { debugRule } from './rule-engine.js';
@@ -2116,6 +2116,70 @@ app.get('/api/remote-cover', async (req, res) => {
   res.setHeader('Content-Type', got.ct);
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.send(got.buf);
+});
+
+// 搜书结果封面补全：不少书源的搜索页不带封面，或给的是详情页地址而非图片地址；
+// 加入书架后能看到封面，是因为加书时会抓详情页。这里按需为单本补封面：
+// 先只抓书源详情页取封面，再按书名到正版站兜底，结果缓存避免反复抓取。
+// 整体设 8 秒上限：超时先回空，后台查完仍会写缓存，下次搜索直接命中。
+const searchCoverCache = new Map();
+const searchCoverPending = new Map();
+const SEARCH_COVER_DEADLINE = 8000;
+app.post('/api/search-cover', async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const author = String(req.body?.author || '').trim();
+  const bookUrl = String(req.body?.bookUrl || '').trim();
+  const sourceId = req.body?.sourceId;
+  if (!name && !bookUrl) return ok(res, { coverUrl: '' });
+  const cacheKey = `${sourceId || ''}|${bookUrl}|${name}`;
+  const hit = searchCoverCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < 6 * 3600 * 1000) return ok(res, hit.data);
+  // 同一本书的并发请求共用一次查询，避免前端重试时重复压书源
+  if (searchCoverPending.has(cacheKey)) return ok(res, await searchCoverPending.get(cacheKey));
+  const job = (async () => {
+    try {
+      const usable = async (u, refUrl) => {
+        if (!/^https?:\/\//i.test(String(u || ''))) return false;
+        // 只试两种 Referer 组合、单次 2.6 秒：这是展示用补图，宁可快退也不能拖住页面
+        const got = await fetchCover(u, refUrl, { timeout: 2600, maxTries: 2 });
+        return !!(got && looksLikeCover(got.buf).ok);
+      };
+      let coverUrl = '';
+      // 1) 书源详情页：搜索页漏掉的封面大多在详情页里（只抓详情页，不拉目录）
+      const source = bookUrl ? resolveSource({ sourceId }) : null;
+      if (source && /^https?:\/\//i.test(bookUrl)) {
+        try {
+          const u = String(await fetchBookCover(source, bookUrl, 4000) || '').trim();
+          if (u && u !== bookUrl && await usable(u, source.url || '')) coverUrl = u;
+        } catch {}
+      }
+      // 2) 正版小说站按书名兜底：只认书名完全一致的结果，避免挂错封面
+      if (!coverUrl && name) {
+        try {
+          const key = normTitle(name);
+          const items = await searchOfficialCovers(name, { timeout: 3000 });
+          const same = items.filter(it => normTitle(it.name) === key);
+          const pick = same.find(it => author && it.author && (it.author.includes(author) || author.includes(it.author))) || same[0];
+          if (pick && await usable(pick.coverUrl, pick.sourceUrl || '')) coverUrl = pick.coverUrl;
+        } catch {}
+      }
+      const data = { coverUrl };
+      searchCoverCache.set(cacheKey, { at: Date.now(), data });
+      if (searchCoverCache.size > 2000) {
+        const stale = [...searchCoverCache.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, 500);
+        for (const [k] of stale) searchCoverCache.delete(k);
+      }
+      return data;
+    } finally {
+      searchCoverPending.delete(cacheKey);
+    }
+  })();
+  searchCoverPending.set(cacheKey, job);
+  const timeout = new Promise(r => setTimeout(() => r(null), SEARCH_COVER_DEADLINE));
+  try {
+    const data = await Promise.race([job, timeout]);
+    ok(res, data || { coverUrl: '' });
+  } catch { ok(res, { coverUrl: '' }); }
 });
 
 // 搜索结果可用性探测：抓目录得到章数/最后章，结果内存缓存，前端按需调用

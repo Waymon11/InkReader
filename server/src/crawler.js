@@ -121,7 +121,7 @@ function refererFor(url) {
   } catch {}
   return '';
 }
-export async function fetchCover(url, sourceUrl = '') {
+export async function fetchCover(url, sourceUrl = '', { timeout = 4500, maxTries = 99 } = {}) {
   const u = String(url || '');
   if (!/^https?:\/\//i.test(u)) return null;
   const hit = coverCache.get(u);
@@ -134,9 +134,9 @@ export async function fetchCover(url, sourceUrl = '') {
     try { refs.push(new URL(sourceUrl).origin + '/'); } catch {}
   }
   let data = null;
-  for (const ref of [...new Set(refs), '']) {
+  for (const ref of [...new Set(refs), ''].slice(0, Math.max(1, maxTries))) {
     try {
-      const r = await fetch(u, { headers: { 'User-Agent': UA, 'Referer': ref }, signal: AbortSignal.timeout(4500) });
+      const r = await fetch(u, { headers: { 'User-Agent': UA, 'Referer': ref }, signal: AbortSignal.timeout(timeout) });
       const ct = r.headers.get('content-type') || '';
       if (!r.ok || !ct.startsWith('image/')) continue;
       const buf = Buffer.from(await r.arrayBuffer());
@@ -398,6 +398,30 @@ export async function searchInSource(source, keyword, timeout = 8000) {
   } catch (e) {
     return { source, books: [], error: e.message };
   }
+}
+
+/** 只抓书籍详情页取封面（不拉目录）：搜书结果按需补封面专用。
+ *  不拉目录是刻意的——fetchBookDetail 会顺带抓整本目录，遇到慢源能拖几十秒。 */
+export async function fetchBookCover(source, bookUrl, timeout = 4000) {
+  const s = parseSource(source.raw);
+  try {
+    const { text, url } = await fetchText(bookUrl, {
+      charset: s.charset || '', headers: sourceHeaders(source), timeout, retries: 0,
+    });
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+    const ctx = makeCtx(text, url, '', json, s.jsLib);
+    ctx.result = text;
+    const ri = s.ruleBookInfo || {};
+    if (ri.init) {
+      try {
+        const scoped = evalRule(ri.init, ctx);
+        const obj = Array.isArray(scoped) ? scoped[0] : scoped;
+        if (obj && typeof obj === 'object') ctx.json = obj;
+      } catch {}
+    }
+    return absoluteUrl(evalField(ri.coverUrl, null, ctx), url);
+  } catch { return ''; }
 }
 
 /** 书籍详情 + 目录 */
