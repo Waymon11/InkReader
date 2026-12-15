@@ -1,0 +1,14 @@
+{
+  "name": "墨阅",
+  "short_name": "墨阅",
+  "description": "本地优先的小说阅读与书源管理",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f2ea",
+  "theme_color": "#8c4a3f",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

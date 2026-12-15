@@ -1,0 +1,12 @@
+{
+  "name": "inkreader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "轻量自托管小说阅读器：书源搜书 / 网页正文编辑回写 / 本地书导入",
+  "scripts": {
+    "dev": "node --watch server/src/index.js",
+    "start": "node server/src/index.js",
+    "test": "node --test server/test/*.test.js"
+  }
+}

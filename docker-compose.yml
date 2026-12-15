@@ -1,0 +1,34 @@
+services:
+  inkreader:
+    build: .
+    image: inkreader:latest
+    container_name: inkreader
+    restart: unless-stopped
+    ports:
+      - "8082:8080"
+    environment:
+      PORT: 8080
+      TZ: Asia/Shanghai
+      # 数据目录：容器内路径一般无需改动
+      APP_DATA: /app/data
+      BOOK_DATA: /app/books
+      CACHE_DATA: /app/cache
+      LOG_DIR: /app/cache/logs
+      # 你自己的本地小说目录（可选），改成宿主机上放 TXT/EPUB 的路径
+      LOCAL_BOOK_DIR: /app/localbooks
+      FETCH_TIMEOUT: 15000
+      # 搜索并发数：低配机器可降到 2-3
+      SEARCH_CONCURRENCY: 6
+      MAX_SOURCES: 3000
+      UPLOAD_MAX_MB: 200
+      # 公网访问务必开启：设为 1 并填写一个长随机 token
+      AUTH_ENABLED: "0"
+      AUTH_TOKEN: ""
+    volumes:
+      # 数据库与程序数据
+      - ./data:/app/data
+      # 书籍原文与缓存
+      - ./books:/app/books
+      - ./cache:/app/cache
+      # 可选的本地小说目录：把宿主机路径改成你的书仓，或删掉这一行
+      - ./localbooks:/app/localbooks
