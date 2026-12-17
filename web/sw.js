@@ -1,11 +1,11 @@
 /* 墨阅离线壳：App Shell 预缓存 + API 网络优先、离线回缓存。
  * 只拦截同源 GET；SSE / POST / 搜索等实时请求交给网络。
  * 壳缓存随版本号变、正文缓存固定名字：升级前端不会清掉已下载的离线章节。 */
-const SHELL_CACHE = 'inkreader-shell-v92';
+const SHELL_CACHE = 'inkreader-shell-v94';
 const DATA_CACHE = 'inkreader-data-v1';
 const SHELL = [
   '/', '/index.html',
-  '/app.js?v=92', '/style.css?v=92', '/pageflip.js?v=83', '/search-merge.js?v=79', '/intro-format.js?v=79', '/reader-snapshot.js?v=79', '/author-search.js?v=79',
+  '/app.js?v=94', '/style.css?v=94', '/pageflip.js?v=83', '/search-merge.js?v=79', '/intro-format.js?v=79', '/reader-snapshot.js?v=79', '/author-search.js?v=79',
   '/manifest.json', '/icon-180.png?v=3', '/favicon.png',
 ];
 // 需要离线可读的只读 API：书架、书籍详情、目录、正文、本地封面

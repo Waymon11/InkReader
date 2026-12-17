@@ -665,8 +665,10 @@ a { color: inherit; text-decoration: none; }
 }
 
 @media (max-width: 800px) {
-  /* iOS/WKWebView 聚焦 <16px 输入框会自动放大整页；只在手机聚焦时提到 16px，静态字号/布局零改动 */
-  input:focus, textarea:focus, select:focus { font-size: 16px; }
+  /* iOS/WKWebView 聚焦 <16px 输入框会自动放大整页。
+     旧规则 input:focus 优先级低于 .shelf-search .input / .search-bar .input 等特化样式，从未生效。
+     手机端所有输入控件静态统一 16px !important：聚焦前后都是 16px，彻底不触发放大。 */
+  input, textarea, select { font-size: 16px !important; }
 
   /* 侧栏改为抽屉，桌面布局不受影响 */
   .mobile-bar {
@@ -680,6 +682,14 @@ a { color: inherit; text-decoration: none; }
   }
   .mb-brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; letter-spacing: 1px; }
   .mb-brand img { width: 26px; height: 26px; border-radius: 6px; }
+  /* App 套壳专用：右侧「更多」与左侧菜单键同款描边方键 */
+  .mb-more {
+    margin-left: auto; width: 34px; height: 34px; flex-shrink: 0; border-radius: 6px;
+    border: 1px solid var(--line); color: var(--ink);
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .mb-more svg { width: 18px; height: 18px; display: block; }
+  .mb-more:active { background: var(--surface-2); }
 
   .sidebar {
     position: fixed; left: 0; top: 0; width: 268px; height: 100vh; z-index: 95;
